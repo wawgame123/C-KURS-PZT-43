@@ -13,9 +13,10 @@ var openBrowser = !args.Contains("--no-browser", StringComparer.OrdinalIgnoreCas
 var port = lan ? 7052 : 7051;
 var url = $"http://localhost:{port}";
 
+// Приложение уже запущено: не открываем вторую вкладку, а выводим на передний план существующее окно.
 if (await IsRunning())
 {
-    if (openBrowser) OpenBrowser();
+    if (openBrowser) await FocusRunningWindow();
     return;
 }
 
@@ -54,7 +55,17 @@ app.MapGet("/local/schedule/{file}", async (
         : Results.Text(html, "text/plain", Encoding.UTF8);
 });
 
-if (openBrowser) app.Lifetime.ApplicationStarted.Register(OpenBrowser);
+// В режиме --lan (доступ с телефона) сервер должен жить и после закрытия окна.
+var window = new AppWindow(url, exitWhenClosed: !lan);
+app.MapPost("/local/focus", (HttpContext context) =>
+{
+    if (!IPAddress.IsLoopback(context.Connection.RemoteIpAddress ?? IPAddress.None))
+        return Results.StatusCode(StatusCodes.Status403Forbidden);
+    window.Show(app.Lifetime);
+    return Results.Ok();
+});
+
+if (openBrowser) app.Lifetime.ApplicationStarted.Register(() => window.Show(app.Lifetime));
 await app.RunAsync();
 
 async Task<bool> IsRunning()
@@ -68,9 +79,17 @@ async Task<bool> IsRunning()
     catch (TaskCanceledException) { return false; }
 }
 
-void OpenBrowser()
+async Task FocusRunningWindow()
 {
-    Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true })?.Dispose();
+    // Второй запуск стартовал по клику пользователя, поэтому может передать право на фокус первому.
+    NativeWindows.AllowAnyToForeground();
+    using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
+    {
+        Timeout = TimeSpan.FromSeconds(3),
+    };
+    try { await client.PostAsync(url + "/local/focus", null); }
+    catch (HttpRequestException) { }
+    catch (TaskCanceledException) { }
 }
 
 internal sealed class ScheduleFiles(IMemoryCache cache) : IDisposable
@@ -181,5 +200,149 @@ internal static class EmbeddedSite
                 : "no-cache";
             if (!isHead) await stream.CopyToAsync(context.Response.Body, context.RequestAborted);
         });
+    }
+}
+
+/// <summary>
+/// Окно приложения: отдельное окно Edge/Chrome без вкладок и адресной строки со своим профилем.
+/// Закрыли окно — сервер сам выключается; повторный запуск возвращает окно на передний план.
+/// Окно ищется по заголовку страницы, потому что Edge может отдать его другому процессу.
+/// </summary>
+internal sealed class AppWindow(string url, bool exitWhenClosed)
+{
+    private const string Title = "Расписание ГГПК";
+    private readonly object gate = new();
+    private DateTime launchedAt = DateTime.MinValue;
+    private bool watching;
+
+    public void Show(IHostApplicationLifetime lifetime)
+    {
+        lock (gate)
+        {
+            var existing = NativeWindows.Find(Title);
+            if (existing != 0)
+            {
+                NativeWindows.Activate(existing);
+                return;
+            }
+            // Окно ещё открывается после недавнего запуска — второе не создаём.
+            if (DateTime.UtcNow - launchedAt < TimeSpan.FromSeconds(10)) return;
+            launchedAt = DateTime.UtcNow;
+
+            var browser = FindBrowser();
+            if (browser is null)
+            {
+                // Нет Edge/Chrome — открываем в браузере по умолчанию, автовыключения нет.
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true })?.Dispose();
+                return;
+            }
+
+            var profile = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Raspisanie-GGPK", "browser-profile");
+            var info = new ProcessStartInfo { FileName = browser, UseShellExecute = false };
+            info.ArgumentList.Add($"--app={url}");
+            info.ArgumentList.Add($"--user-data-dir={profile}");
+            info.ArgumentList.Add("--no-first-run");
+            info.ArgumentList.Add("--no-default-browser-check");
+            info.ArgumentList.Add("--disable-background-mode");
+            info.ArgumentList.Add("--window-size=1240,900");
+            Process.Start(info)?.Dispose();
+
+            if (exitWhenClosed && !watching)
+            {
+                watching = true;
+                _ = Task.Run(() => WatchAsync(lifetime));
+            }
+        }
+    }
+
+    /// <summary>Ждёт появления окна, а когда оно исчезнет (с запасом на перезагрузку страницы) — выключает сервер.</summary>
+    private async Task WatchAsync(IHostApplicationLifetime lifetime)
+    {
+        var token = lifetime.ApplicationStopping;
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(60);
+            while (NativeWindows.Find(Title) == 0)
+            {
+                if (DateTime.UtcNow > deadline) { watching = false; return; }
+                await Task.Delay(500, token);
+            }
+
+            var missing = 0;
+            while (missing < 4)
+            {
+                await Task.Delay(500, token);
+                missing = NativeWindows.Find(Title) == 0 ? missing + 1 : 0;
+            }
+            lifetime.StopApplication();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private static string? FindBrowser()
+    {
+        string[] roots =
+        [
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        ];
+        string[] relative =
+        [
+            @"Microsoft\Edge\Application\msedge.exe",
+            @"Google\Chrome\Application\chrome.exe",
+        ];
+        return relative.SelectMany(path => roots.Select(root => Path.Combine(root, path)))
+            .FirstOrDefault(File.Exists);
+    }
+}
+
+internal static class NativeWindows
+{
+    private delegate bool EnumWindowsProc(nint hwnd, nint lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, nint lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern int GetWindowText(nint hwnd, System.Text.StringBuilder text, int max);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] private static extern int GetClassName(nint hwnd, System.Text.StringBuilder text, int max);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool ShowWindow(nint hwnd, int command);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint hwnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool AllowSetForegroundWindow(int processId);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, nuint extra);
+
+    public static void AllowAnyToForeground() => AllowSetForegroundWindow(-1);
+
+    /// <summary>Окно браузера (Chrome_WidgetWin) с заданным заголовком или 0.</summary>
+    public static nint Find(string title)
+    {
+        nint found = 0;
+        var text = new System.Text.StringBuilder(256);
+        var cls = new System.Text.StringBuilder(64);
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd)) return true;
+            text.Clear();
+            GetWindowText(hwnd, text, text.Capacity);
+            if (text.ToString() != title) return true;
+            cls.Clear();
+            GetClassName(hwnd, cls, cls.Capacity);
+            if (!cls.ToString().StartsWith("Chrome_WidgetWin", StringComparison.Ordinal)) return true;
+            found = hwnd;
+            return false;
+        }, 0);
+        return found;
+    }
+
+    /// <summary>Разворачивает окно и выводит его на передний план.</summary>
+    public static void Activate(nint hwnd)
+    {
+        if (IsIconic(hwnd)) ShowWindow(hwnd, 9); // SW_RESTORE
+        // Нажатие Alt снимает ограничение Windows на «кражу» фокуса.
+        keybd_event(0x12, 0, 0, 0);
+        keybd_event(0x12, 0, 2, 0);
+        SetForegroundWindow(hwnd);
     }
 }
