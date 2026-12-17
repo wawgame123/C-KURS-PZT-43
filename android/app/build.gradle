@@ -1,0 +1,55 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "by.ggpk.raspisanie"
+    compileSdk 34
+    buildToolsVersion "34.0.0"
+
+    defaultConfig {
+        applicationId "by.ggpk.raspisanie"
+        minSdk 26
+        targetSdk 34
+        versionCode 51
+        versionName "5.1"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("ggpk.jks")
+            storePassword "ggpkggpk"
+            keyAlias "ggpk"
+            keyPassword "ggpkggpk"
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+
+    packaging {
+        resources {
+            excludes += ["META-INF/DEPENDENCIES", "META-INF/LICENSE", "META-INF/NOTICE"]
+        }
+    }
+}
+
+dependencies {
+}

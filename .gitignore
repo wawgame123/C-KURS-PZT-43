@@ -1,0 +1,16 @@
+node_modules/
+.vercel/
+dist/
+.output/
+local-server/bin/
+local-server/obj/
+local-server/wwwroot/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/www/
+# ключ подписи APK не публикуем
+*.jks
+*.keystore
+.env*
+*.log

@@ -1,0 +1,123 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@source "./";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-bg: #f4f3ef;
+  --color-surface: #fbfaf6;
+  --color-surface-2: #eeece6;
+  --color-fg: #141414;
+  --color-muted: #5c5c58;
+  --color-subtle: #8a8a84;
+  --color-primary: #171717;
+  --color-primary-fg: #f7f7f5;
+  --color-border: #d8d6ce;
+  --color-free: #1f6b45;
+  --color-free-bg: #dceee3;
+  --color-busy: #9b3a32;
+  --color-busy-bg: #f3ddd9;
+  --color-ring: #171717;
+  --font-sans: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --shadow-border:
+    0 0 0 1px rgba(20, 20, 20, 0.06),
+    0 1px 2px -1px rgba(20, 20, 20, 0.06),
+    0 2px 8px 0 rgba(20, 20, 20, 0.04);
+}
+
+.dark {
+  --color-bg: #050505;
+  --color-surface: #121212;
+  --color-surface-2: #1c1c1c;
+  --color-fg: #f2f2f2;
+  --color-muted: #a8a8a8;
+  --color-subtle: #7a7a7a;
+  --color-primary: #e8e8e8;
+  --color-primary-fg: #111111;
+  --color-border: #2a2a2a;
+  --color-free: #7dca9a;
+  --color-free-bg: #14251b;
+  --color-busy: #e39b94;
+  --color-busy-bg: #3a221f;
+  --color-ring: #e8e8e8;
+  --shadow-border: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.theme-navy {
+  --color-bg: #08111f;
+  --color-surface: #101a2c;
+  --color-surface-2: #18243a;
+  --color-fg: #e8eef8;
+  --color-muted: #9aa8c0;
+  --color-subtle: #6e7c94;
+  --color-primary: #7aa2ff;
+  --color-primary-fg: #08111f;
+  --color-border: #24324a;
+  --color-free: #6ecf9a;
+  --color-free-bg: #123326;
+  --color-busy: #e39b94;
+  --color-busy-bg: #3a221f;
+  --color-ring: #7aa2ff;
+  --shadow-border: 0 0 0 1px rgba(232, 238, 248, 0.08);
+}
+
+:root {
+  --app-tabbar: 3.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background: var(--color-bg);
+  }
+
+  html,
+  body,
+  #app {
+    height: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    overscroll-behavior: none;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
