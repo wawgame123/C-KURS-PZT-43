@@ -11,8 +11,8 @@ android {
         applicationId "by.ggpk.raspisanie"
         minSdk 26
         targetSdk 34
-        versionCode 51
-        versionName "5.1"
+        versionCode 53
+        versionName "5.3"
     }
 
     signingConfigs {

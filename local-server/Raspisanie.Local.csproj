@@ -5,7 +5,8 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Raspisanie-GGPK</AssemblyName>
     <Product>Расписание ГГПК</Product>
-    <Version>5.2.0</Version>
+    <Version>5.3.0</Version>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <OutputType>WinExe</OutputType>
     <!-- Сайт зашивается в сам exe (см. EmbeddedSite в Program.cs), отдельная папка wwwroot не нужна. -->
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
